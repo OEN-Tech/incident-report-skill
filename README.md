@@ -66,7 +66,7 @@ Claude 會透過 skill 蒐集相關資訊後自動產生 `.docx` 文件。
 # 使用設定檔
 python3 generate.py --output report.docx --config my-config.json
 
-# 使用預設範例值
+# 不給設定檔：產生空白草稿，並列出還缺哪些欄位
 python3 generate.py --output report.docx
 ```
 
@@ -101,19 +101,23 @@ generate_report(config, "output.docx")
 
 ## 設定
 
-所有欄位皆為選填，預設值已提供。完整範例請參考 `example-config.json`，完整 schema 說明請參考 `SKILL.md`。
+事實欄位沒有預設值。還沒填的欄位會標成「（待查證後填寫）」，在文件最上方用紅字列出，命令列也會印出 `NOT READY TO SEND`。九項檢查保留為待辦清單，結果要自己查過再填。
+
+完整範例請參考 `example-config.json`（內容為虛構），完整 schema 說明請參考 `SKILL.md`。
 
 ### 主要設定欄位
 
 | 欄位 | 說明 | 預設值 |
 |------|------|--------|
-| `company_name` | 公司名稱 | "ACME Technology Co., Ltd." |
+| `company_name` | 公司名稱 | 無（必填） |
 | `receiving_agency` | 通報機關 | "數位發展部數位產業署" |
 | `report_date` | 通報日期 (YYYY-MM-DD) | 當天日期 |
-| `reporter` | 通報人聯絡資訊 | 範例值 |
-| `incident_date` | 事件發生日期 | 空白 |
-| `incident_type` | 竊取／洩漏／竄改／毀損／滅失／其他 | "其他" |
-| `appendix.sections` | 附錄各章節內容 | 參考 SKILL.md |
+| `reporter` | 通報人聯絡資訊 | 無（必填） |
+| `incident_date` | 事件發生日期 | 無（必填） |
+| `incident_type` | 竊取／洩漏／竄改／毀損／滅失／其他 | 無（必填） |
+| `general_records`、`special_records` | 一般個資、特種個資筆數，確定沒有就填 0 | 無（必填） |
+| `within_72_hours` | 是否於 72 小時內通報（`true`／`false`） | 無（必填） |
+| `appendix.sections` | 附錄各章節內容 | 無（必填，參考 SKILL.md） |
 
 ## 文件格式
 
@@ -122,6 +126,12 @@ generate_report(config, "output.docx")
 - **表格字體**：楷體（Kai），14pt
 - **內文字體**：Calibri，約 11pt
 - **表格**：全框線，楷體
+
+## 測試
+
+```bash
+python3 -m unittest test_generate
+```
 
 ## 授權
 

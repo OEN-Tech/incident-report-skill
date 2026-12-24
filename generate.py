@@ -9,7 +9,7 @@ Produces a .docx file with:
 
 Usage:
     python3 generate.py --output report.docx --config config.json
-    python3 generate.py --output report.docx  # uses example defaults
+    python3 generate.py --output report.docx  # empty draft that lists what is missing
 
 Requires: python-docx (`pip install python-docx`)
 """
@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 
 from docx import Document
-from docx.shared import Pt, Cm
+from docx.shared import Pt, Cm, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml.ns import qn, nsdecls
@@ -29,46 +29,48 @@ from docx.oxml import parse_xml
 
 
 # ---------------------------------------------------------------------------
-# Example Defaults (replace with your own via config.json)
+# Defaults (facts have none: give them in config.json)
 # ---------------------------------------------------------------------------
 
+UNVERIFIED = "（待查證後填寫）"
+
 DEFAULTS = {
-    "company_name": "ACME Technology Co., Ltd.",
+    "company_name": "",
     "receiving_agency": "數位發展部數位產業署",
     "report_date": datetime.now().strftime("%Y-%m-%d"),
-    "report_time": "12:00",
+    "report_time": "",
     "reporter": {
-        "name": "John Doe",
-        "title": "Security Engineer",
-        "phone": "0900-000000",
-        "email": "security@example.com",
-        "address": "123 Example Street, Taipei",
+        "name": "",
+        "title": "",
+        "phone": "",
+        "email": "",
+        "address": "",
     },
     "incident_date": "",
-    "incident_type": "其他",
+    "incident_type": "",
     "incident_type_note": "",
     "records_affected": "",
-    "general_records": 0,
-    "special_records": 0,
+    "general_records": None,
+    "special_records": None,
     "cause_summary": "請參考底部附錄",
     "damage": "",
     "possible_consequences": "",
     "countermeasures": "請參考底部附錄",
     "notification_plan": "",
-    "within_72_hours": True,
+    "within_72_hours": None,
     "within_72_hours_reason": "",
 }
 
 DEFAULT_AUDIT_ITEMS = [
-    ["GuardDuty 威脅偵測紀錄", "系統威脅偵測", "無異常"],
-    ["GuardDuty IAM 異常連線偵測", "IAM 憑證異常存取", "無異常"],
-    ["Security Hub 安全態勢檢查", "統一安全合規狀態", "無異常發現"],
-    ["CloudTrail API 呼叫稽核", "全 API 存取紀錄", "無未授權存取"],
-    ["WAF 日誌分析", "Web 應用防火牆日誌", "無異常攻擊模式"],
-    ["Database 資料存取紀錄", "資料庫讀寫操作", "無異常查詢或匯出"],
-    ["Function 執行日誌", "全部函式執行紀錄", "無異常調用"],
-    ["Secrets Manager 存取紀錄", "機密資料存取", "無未授權存取"],
-    ["KMS 金鑰使用紀錄", "加密金鑰操作與存取", "無未授權使用"],
+    ["GuardDuty 威脅偵測紀錄", "系統威脅偵測", "（待查核）"],
+    ["GuardDuty IAM 異常連線偵測", "IAM 憑證異常存取", "（待查核）"],
+    ["Security Hub 安全態勢檢查", "統一安全合規狀態", "（待查核）"],
+    ["CloudTrail API 呼叫稽核", "全 API 存取紀錄", "（待查核）"],
+    ["WAF 日誌分析", "Web 應用防火牆日誌", "（待查核）"],
+    ["Database 資料存取紀錄", "資料庫讀寫操作", "（待查核）"],
+    ["Function 執行日誌", "全部函式執行紀錄", "（待查核）"],
+    ["Secrets Manager 存取紀錄", "機密資料存取", "（待查核）"],
+    ["KMS 金鑰使用紀錄", "加密金鑰操作與存取", "（待查核）"],
 ]
 
 DEFAULT_PROCEDURES = [
@@ -139,9 +141,57 @@ DEFAULT_SECURITY = {
 }
 
 
+# A report to the authority may only state what somebody has checked. Facts that the config does not
+# give are marked with UNVERIFIED and listed in red at the top, so a draft cannot pass as final.
+REQUIRED_FACTS = [
+    ("company_name", "事業名稱"),
+    ("reporter.name", "通報人"),
+    ("reporter.title", "職稱"),
+    ("reporter.phone", "電話"),
+    ("reporter.email", "Email"),
+    ("report_time", "通報時間"),
+    ("incident_date", "事件發生時間"),
+    ("incident_type", "事件發生種類"),
+    ("records_affected", "個資侵害之總筆數"),
+    ("general_records", "一般個資筆數"),
+    ("special_records", "特種個資筆數"),
+    ("damage", "損害狀況"),
+    ("possible_consequences", "個資侵害可能結果"),
+    ("notification_plan", "擬採通知當事人之時間及方式"),
+    ("within_72_hours", "是否於七十二小時內通報"),
+    ("appendix.sections.summary", "附錄一、事件摘要"),
+    ("appendix.sections.relation", "附錄二、與本公司之關聯"),
+    ("appendix.sections.timeline", "附錄三、事件時間軸"),
+    ("appendix.sections.security_architecture", "附錄四、系統安全架構說明"),
+    ("appendix.sections.audit_procedures", "附錄五、內部管理程序"),
+    ("appendix.sections.audit_results", "附錄五、排查結果"),
+    ("appendix.sections.audit_conclusion", "附錄五、排查結論"),
+    ("appendix.sections.conclusions", "附錄六、結論"),
+    ("appendix.sections.follow_up", "附錄七、後續措施"),
+]
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def missing_facts(cfg):
+    """Labels of the facts in REQUIRED_FACTS that the config does not give."""
+    missing = []
+    for path, label in REQUIRED_FACTS:
+        value = cfg
+        for key in path.split("."):
+            value = value.get(key) if isinstance(value, dict) else None
+        if value is None or value == "" or value == [] or "（待查" in str(value):
+            missing.append(label)
+    return missing
+
+
+def fact(source, key):
+    """The given fact, or a visible mark when nobody has given it. 0 and False are facts."""
+    value = source.get(key)
+    return UNVERIFIED if value is None or value == "" or value == [] else value
+
 
 def deep_merge(base, override):
     """Recursively merge override into base dict."""
@@ -202,20 +252,19 @@ def build_form(doc, cfg):
     parts = d.split("-")
     yr, mo, dy = (parts + ["", "", ""])[:3]
     t = cfg.get("report_time", DEFAULTS["report_time"])
-    t_parts = t.split(":")
-    hr, mn = (t_parts + ["12", "00"])[:2]
+    hr, mn = (t.split(":") + ["", ""])[:2]
 
     inc_d = cfg.get("incident_date", "")
     inc_parts = inc_d.split("-") if inc_d else ["", "", ""]
     inc_yr, inc_mo, inc_dy = (inc_parts + ["", "", ""])[:3]
 
-    company = cfg.get("company_name", DEFAULTS["company_name"])
+    company = fact(cfg, "company_name")
     agency = cfg.get("receiving_agency", DEFAULTS["receiving_agency"])
     inc_type = cfg.get("incident_type", DEFAULTS["incident_type"])
     inc_note = cfg.get("incident_type_note", DEFAULTS["incident_type_note"])
-    records = cfg.get("records_affected", DEFAULTS["records_affected"])
-    gen_rec = cfg.get("general_records", 0)
-    spe_rec = cfg.get("special_records", 0)
+    records = fact(cfg, "records_affected")
+    gen_rec = fact(cfg, "general_records")
+    spe_rec = fact(cfg, "special_records")
 
     table = doc.add_table(rows=20, cols=3)
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -233,16 +282,16 @@ def build_form(doc, cfg):
     add_kai_text(r1, f"通報時間： {yr} 年  {mo}月 {dy} 日  {hr}時 {mn} 分 ", size=14)
 
     r2 = table.cell(2, 1).merge(table.cell(2, 2))
-    add_kai_text(r2, f"通報人：    {rpt.get('name', '')} 簽名(蓋章) ", size=14)
+    add_kai_text(r2, f"通報人：    {fact(rpt, 'name')} 簽名(蓋章) ", size=14)
 
     r3 = table.cell(3, 1).merge(table.cell(3, 2))
-    add_kai_text(r3, f"職稱：       {rpt.get('title', '')}", size=14)
+    add_kai_text(r3, f"職稱：       {fact(rpt, 'title')}", size=14)
 
     r4 = table.cell(4, 1).merge(table.cell(4, 2))
-    add_kai_text(r4, f"電話：       {rpt.get('phone', '')}", size=14)
+    add_kai_text(r4, f"電話：       {fact(rpt, 'phone')}", size=14)
 
     r5 = table.cell(5, 1).merge(table.cell(5, 2))
-    add_kai_text(r5, f"Email：      {rpt.get('email', '')}", size=14)
+    add_kai_text(r5, f"Email：      {fact(rpt, 'email')}", size=14)
 
     r6 = table.cell(6, 1).merge(table.cell(6, 2))
     add_kai_text(r6, f"地址：       {rpt.get('address', '')}", size=14)
@@ -250,7 +299,7 @@ def build_form(doc, cfg):
     # Row 7: Incident date
     add_kai_text(table.cell(7, 0), "事件發生時間", size=14)
     r7 = table.cell(7, 1).merge(table.cell(7, 2))
-    add_kai_text(r7, f"{inc_yr} 年 {inc_mo}月 {inc_dy} 日", size=14)
+    add_kai_text(r7, f"{inc_yr} 年 {inc_mo}月 {inc_dy} 日" if inc_d else UNVERIFIED, size=14)
 
     # Rows 8-13: Incident type + records affected
     type_left = table.cell(8, 0).merge(table.cell(13, 0))
@@ -280,12 +329,12 @@ def build_form(doc, cfg):
     # Row 15: Damage
     add_kai_text(table.cell(15, 0), "損害狀況", size=14)
     r15 = table.cell(15, 1).merge(table.cell(15, 2))
-    add_kai_text(r15, cfg.get("damage", DEFAULTS["damage"]), size=14)
+    add_kai_text(r15, fact(cfg, "damage"), size=14)
 
     # Row 16: Possible consequences
     add_kai_text(table.cell(16, 0), "個資侵害可能結果", size=14)
     r16 = table.cell(16, 1).merge(table.cell(16, 2))
-    add_kai_text(r16, cfg.get("possible_consequences", DEFAULTS["possible_consequences"]), size=14)
+    add_kai_text(r16, fact(cfg, "possible_consequences"), size=14)
 
     # Row 17: Countermeasures
     add_kai_text(table.cell(17, 0), "擬採取之因應措施", size=14)
@@ -295,15 +344,15 @@ def build_form(doc, cfg):
     # Row 18: Notification plan
     add_kai_text(table.cell(18, 0), "擬採通知當事人之時\n間及方式", size=14)
     r18 = table.cell(18, 1).merge(table.cell(18, 2))
-    add_kai_text(r18, cfg.get("notification_plan", DEFAULTS["notification_plan"]), size=14)
+    add_kai_text(r18, fact(cfg, "notification_plan"), size=14)
 
     # Row 19: 72-hour notification
     add_kai_text(table.cell(19, 0), "是否於發現個資外洩\n時起算七十二小時內\n通報", size=14)
     r19 = table.cell(19, 1).merge(table.cell(19, 2))
-    w72 = cfg.get("within_72_hours", True)
+    w72 = cfg.get("within_72_hours")
     reason = cfg.get("within_72_hours_reason", DEFAULTS["within_72_hours_reason"])
     yes_check = "■" if w72 else "□"
-    no_check = "□" if w72 else "■"
+    no_check = "■" if w72 is not None and not w72 else "□"
     add_kai_text(r19, f"{yes_check}是  {no_check}否，理由：{reason}", size=14)
 
 
@@ -314,7 +363,7 @@ def build_form(doc, cfg):
 def build_appendix(doc, cfg):
     """Build the detailed explanation appendix."""
     app = cfg.get("appendix", {})
-    company = cfg.get("company_name", DEFAULTS["company_name"])
+    company = fact(cfg, "company_name")
     d = cfg.get("report_date", DEFAULTS["report_date"])
     parts = d.split("-")
     yr, mo, dy = (parts + ["", "", ""])[:3]
@@ -333,13 +382,11 @@ def build_appendix(doc, cfg):
 
     # 一、事件摘要
     doc.add_heading("一、事件摘要", level=2)
-    if sections.get("summary"):
-        doc.add_paragraph(sections["summary"])
+    doc.add_paragraph(fact(sections, "summary"))
 
     # 二、與本公司之關聯
     doc.add_heading("二、與本公司之關聯", level=2)
-    if sections.get("relation"):
-        doc.add_paragraph(sections["relation"])
+    doc.add_paragraph(fact(sections, "relation"))
     if sections.get("relation_conclusion"):
         doc.add_paragraph(sections["relation_conclusion"])
     if sections.get("relation_details"):
@@ -350,7 +397,9 @@ def build_appendix(doc, cfg):
     # 三、事件時間軸
     doc.add_heading("三、事件時間軸", level=2)
     timeline = sections.get("timeline", [])
-    if timeline:
+    if not timeline:
+        doc.add_paragraph(UNVERIFIED)
+    else:
         tl = doc.add_table(rows=1 + len(timeline), cols=2)
         tl.alignment = WD_TABLE_ALIGNMENT.CENTER
         bordered_cells(tl)
@@ -362,14 +411,19 @@ def build_appendix(doc, cfg):
 
     # 四、系統安全架構說明
     doc.add_heading("四、本公司系統安全架構說明", level=2)
-    sec = sections.get("security_architecture", DEFAULT_SECURITY)
-    doc.add_paragraph(sec.get("intro", DEFAULT_SECURITY["intro"]))
-    doc.add_paragraph(sec.get("standards_intro", DEFAULT_SECURITY["standards_intro"]))
-    for std in sec.get("standards", DEFAULT_SECURITY["standards"]):
+    sec = sections.get("security_architecture")
+    if sec == "template":  # the ready-made text, only on request: check every line before sending
+        sec = DEFAULT_SECURITY
+    if not sec:
+        doc.add_paragraph(UNVERIFIED)
+        sec = {}
+    for key in ("intro", "standards_intro"):
+        if sec.get(key):
+            doc.add_paragraph(sec[key])
+    for std in sec.get("standards", []):
         doc.add_paragraph(std)
 
-    subsections = sec.get("subsections", DEFAULT_SECURITY["subsections"])
-    for sub_title, sub_content in subsections.items():
+    for sub_title, sub_content in sec.get("subsections", {}).items():
         if isinstance(sub_content, list):
             doc.add_heading(sub_title, level=3)
             for item in sub_content:
@@ -390,15 +444,18 @@ def build_appendix(doc, cfg):
 
     # 五、系統排查報告
     doc.add_heading("五、系統排查報告", level=2)
-    procedures_intro = sections.get("audit_procedures_intro",
-        "本公司依循資訊安全與隱私管理規範，於事件發生後立即啟動系統性排查作業，"
-        "參考以下內部管理程序：")
-    doc.add_paragraph(procedures_intro)
-    for proc in sections.get("audit_procedures", DEFAULT_PROCEDURES):
-        doc.add_paragraph(proc)
+    procedures = sections.get("audit_procedures")
+    if procedures == "template":
+        procedures = DEFAULT_PROCEDURES
+    if procedures:
+        doc.add_paragraph(sections.get("audit_procedures_intro", "參考以下內部管理程序："))
+        for proc in procedures:
+            doc.add_paragraph(proc)
+    else:
+        doc.add_paragraph(UNVERIFIED)
 
     doc.add_heading("排查結果", level=3)
-    audit_items = sections.get("audit_results", DEFAULT_AUDIT_ITEMS)
+    audit_items = sections.get("audit_results") or DEFAULT_AUDIT_ITEMS
     if audit_items:
         at = doc.add_table(rows=1 + len(audit_items), cols=4)
         at.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -410,18 +467,16 @@ def build_appendix(doc, cfg):
             for j, val in enumerate(row_data):
                 add_kai_text(at.cell(i + 1, j + 1), val, size=11)
 
-    conclusion = sections.get("audit_conclusion",
-        "排查結論：本公司系統於事件期間未發現任何異常存取、未授權操作或入侵跡象。")
-    doc.add_paragraph(conclusion)
+    doc.add_paragraph(fact(sections, "audit_conclusion"))
 
     # 六、結論
     doc.add_heading("六、結論", level=2)
-    for c in sections.get("conclusions", []):
+    for c in sections.get("conclusions") or [UNVERIFIED]:
         doc.add_paragraph(c)
 
     # 七、後續措施
     doc.add_heading("七、後續措施", level=2)
-    for f in sections.get("follow_up", []):
+    for f in sections.get("follow_up") or [UNVERIFIED]:
         doc.add_paragraph(f)
 
 
@@ -450,6 +505,12 @@ def generate_report(cfg, output_path):
         section.left_margin = Cm(1.99)
         section.right_margin = Cm(1.95)
 
+    missing = missing_facts(cfg)
+    if missing:
+        run = doc.add_paragraph().add_run("【草稿，不可送出】還沒查證的欄位：" + "、".join(missing))
+        run.font.bold = True
+        run.font.color.rgb = RGBColor(0xC0, 0x00, 0x00)
+
     # Part 1: Government form
     build_form(doc, cfg)
 
@@ -461,6 +522,8 @@ def generate_report(cfg, output_path):
 
     doc.save(output_path)
     print(f"Report generated: {output_path}")
+    if missing:
+        print(f"NOT READY TO SEND: {len(missing)} facts missing: " + "、".join(missing))
     return output_path
 
 
