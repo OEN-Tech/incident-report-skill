@@ -141,6 +141,8 @@ DEFAULT_SECURITY = {
 }
 
 
+INCIDENT_TYPES = ["竊取", "洩漏", "竄改", "毀損", "滅失", "其他"]
+
 # A report to the authority may only state what somebody has checked. Facts that the config does not
 # give are marked with UNVERIFIED and listed in red at the top, so a draft cannot pass as final.
 REQUIRED_FACTS = [
@@ -175,6 +177,11 @@ REQUIRED_FACTS = [
 # Helpers
 # ---------------------------------------------------------------------------
 
+def not_given(value):
+    """True when nobody has given the fact yet. 0 and False are facts."""
+    return value is None or value == "" or value == [] or "（待查" in str(value)
+
+
 def missing_facts(cfg):
     """Labels of the facts in REQUIRED_FACTS that the config does not give."""
     missing = []
@@ -182,8 +189,10 @@ def missing_facts(cfg):
         value = cfg
         for key in path.split("."):
             value = value.get(key) if isinstance(value, dict) else None
-        if value is None or value == "" or value == [] or "（待查" in str(value):
+        if not_given(value) or (path == "incident_type" and value not in INCIDENT_TYPES):
             missing.append(label)
+    if cfg.get("within_72_hours") is False and not_given(cfg.get("within_72_hours_reason")):
+        missing.append("超過七十二小時的理由")
     return missing
 
 
@@ -251,7 +260,7 @@ def build_form(doc, cfg):
     d = cfg.get("report_date", DEFAULTS["report_date"])
     parts = d.split("-")
     yr, mo, dy = (parts + ["", "", ""])[:3]
-    t = cfg.get("report_time", DEFAULTS["report_time"])
+    t = cfg.get("report_time") or ""
     hr, mn = (t.split(":") + ["", ""])[:2]
 
     inc_d = cfg.get("incident_date", "")
@@ -305,8 +314,7 @@ def build_form(doc, cfg):
     type_left = table.cell(8, 0).merge(table.cell(13, 0))
     add_kai_text(type_left, "事件發生種類", size=14)
 
-    types = ["竊取", "洩漏", "竄改", "毀損", "滅失", "其他"]
-    for i, t_name in enumerate(types):
+    for i, t_name in enumerate(INCIDENT_TYPES):
         row_idx = 8 + i
         cell = table.cell(row_idx, 1)
         check = "■" if inc_type == t_name else "□"
@@ -350,7 +358,7 @@ def build_form(doc, cfg):
     add_kai_text(table.cell(19, 0), "是否於發現個資外洩\n時起算七十二小時內\n通報", size=14)
     r19 = table.cell(19, 1).merge(table.cell(19, 2))
     w72 = cfg.get("within_72_hours")
-    reason = cfg.get("within_72_hours_reason", DEFAULTS["within_72_hours_reason"])
+    reason = cfg.get("within_72_hours_reason") or (UNVERIFIED if w72 is False else "")
     yes_check = "■" if w72 else "□"
     no_check = "■" if w72 is not None and not w72 else "□"
     add_kai_text(r19, f"{yes_check}是  {no_check}否，理由：{reason}", size=14)

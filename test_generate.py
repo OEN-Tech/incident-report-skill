@@ -73,6 +73,34 @@ class MissingFacts(unittest.TestCase):
         self.assertTrue(any("□一般個_0_筆" in line for line in lines))
         self.assertTrue(any("□是  ■否" in line for line in lines))
 
+    def test_not_within_72_hours_needs_a_reason(self):
+        late = {**EXAMPLE, "within_72_hours": False}
+        lines, printed = report({**late, "within_72_hours_reason": None})
+        self.assertEqual(lines[0].split("：")[1], "超過七十二小時的理由")
+        self.assertIn("NOT READY TO SEND", printed)
+        self.assertTrue(any("■否" in line and generate.UNVERIFIED in line for line in lines[1:]))
+        self.assertNotIn("NOT READY", report({**late, "within_72_hours_reason": "事後才發現"})[1])
+
+    def test_a_kind_of_incident_outside_the_form_is_listed(self):
+        lines, printed = report({**EXAMPLE, "incident_type": "外洩"})
+        self.assertEqual(lines[0].split("：")[1], "事件發生種類")
+        self.assertIn("NOT READY TO SEND", printed)
+        for kind in generate.INCIDENT_TYPES:
+            self.assertNotIn("NOT READY", report({**EXAMPLE, "incident_type": kind})[1])
+
+    def test_null_counts_as_missing_for_every_fact(self):
+        for path, label in generate.REQUIRED_FACTS:
+            cfg = copy.deepcopy(EXAMPLE)
+            *parents, last = path.split(".")
+            target = cfg
+            for key in parents:
+                target = target[key]
+            target[last] = None
+            with self.subTest(path):
+                lines, _ = report(cfg)
+                self.assertEqual(lines[0].split("：")[1], label)
+                self.assertFalse(any("None" in line for line in lines))
+
     def test_the_ready_made_security_text_needs_a_request(self):
         cfg = copy.deepcopy(EXAMPLE)
         self.assertFalse(any("PCI DSS" in line for line in report(cfg)[0]))

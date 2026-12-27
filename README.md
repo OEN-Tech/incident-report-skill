@@ -117,6 +117,7 @@ generate_report(config, "output.docx")
 | `incident_type` | 竊取／洩漏／竄改／毀損／滅失／其他 | 無（必填） |
 | `general_records`、`special_records` | 一般個資、特種個資筆數，確定沒有就填 0 | 無（必填） |
 | `within_72_hours` | 是否於 72 小時內通報（`true`／`false`） | 無（必填） |
+| `within_72_hours_reason` | 超過 72 小時的理由 | 無（`within_72_hours` 是 `false` 時必填） |
 | `appendix.sections` | 附錄各章節內容 | 無（必填，參考 SKILL.md） |
 
 ## 文件格式
