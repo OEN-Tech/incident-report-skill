@@ -75,12 +75,11 @@ Use the Python script at the skill directory's `generate.py`.
 
 ### Steps
 
-1. **Gather information** from the user. Ask for anything not provided:
-   - Incident description (what happened)
-   - Date of incident
-   - Company's relationship to the incident
-   - Whether any company data was actually breached
-   - Reporter contact info
+1. **Establish every fact from evidence**: a log query, a ticket, a decision by a named person. Keep the source and its date next to each fact, and ask the user for what you cannot establish:
+   - What happened, when it happened, and when the company became aware of it (the 72 hours count from awareness)
+   - How the company is involved
+   - Which data was affected, how many records (general and special), and how they were counted
+   - Who signs the report: name, title, phone, email
    - Receiving agency
 
 2. **Run the generator**:
@@ -90,96 +89,102 @@ python3 generate.py --output /path/to/output.docx --config /path/to/config.json
 
 Or call the `generate_report()` function directly from Python with a config dict.
 
-3. **Config JSON structure** (all fields optional, defaults provided):
+3. **Config JSON structure.** Copy this sample and replace every 「（待查證…）」 and `null` with an established fact. The generator marks each fact that is still missing, lists it in red at the top of the document, and prints `NOT READY TO SEND`:
 ```json
 {
-  "company_name": "Your Company Name",
+  "company_name": "（待查證：公司名稱）",
   "receiving_agency": "數位發展部數位產業署",
   "report_date": "2026-03-09",
-  "report_time": "12:00",
+  "report_time": "（待查證：HH:MM）",
   "reporter": {
-    "name": "Reporter Name",
-    "title": "Job Title",
-    "phone": "0900-000000",
-    "email": "security@example.com",
-    "address": "Company Address"
+    "name": "（待查證：簽名的人）",
+    "title": "（待查證）",
+    "phone": "（待查證）",
+    "email": "（待查證）",
+    "address": "公司地址"
   },
-  "incident_date": "2026-03-07",
-  "incident_type": "其他",
-  "incident_type_note": "Description of incident type",
-  "records_affected": "Description of affected records",
-  "general_records": 0,
-  "special_records": 0,
-  "cause_summary": "Brief cause description or '請參考底部附錄'",
-  "damage": "Damage assessment",
-  "possible_consequences": "Possible consequences description",
-  "countermeasures": "Countermeasures or '請參考底部附錄'",
-  "notification_plan": "How affected individuals will be notified",
-  "within_72_hours": true,
-  "within_72_hours_reason": "Reason if not within 72 hours",
+  "incident_date": "（待查證：YYYY-MM-DD）",
+  "incident_type": "（待查證：竊取／洩漏／竄改／毀損／滅失／其他，擇一）",
+  "incident_type_note": "",
+  "records_affected": "（待查證：筆數與計算方式）",
+  "general_records": null,
+  "special_records": null,
+  "cause_summary": "請參考底部附錄",
+  "damage": "（待查證）",
+  "possible_consequences": "（待查證）",
+  "countermeasures": "請參考底部附錄",
+  "notification_plan": "（待查證：何時、用什麼方式通知當事人）",
+  "within_72_hours": null,
+  "within_72_hours_reason": "",
   "appendix": {
-    "title": "Event Name — Company Incident Report",
+    "title": "<事件名稱> — 向主管機關通報說明文件",
     "doc_nature": "資安事件通報說明",
     "sections": {
-      "summary": "Full event summary paragraph...",
-      "relation": "How your company relates to the incident...",
-      "relation_conclusion": "Key conclusion about company involvement...",
-      "relation_details": [
-        "Detail point 1...",
-        "Detail point 2..."
-      ],
+      "summary": "（待查證）",
+      "relation": "（待查證）",
+      "relation_conclusion": "",
+      "relation_details": [],
       "timeline": [
-        ["2026/03/07 06:45", "Event description"],
-        ["2026/03/07 AM", "Response action"]
+        [
+          "（待查證：YYYY/MM/DD HH:MM）",
+          "（待查證）"
+        ]
       ],
       "security_architecture": {
-        "intro": "Company platform description...",
-        "standards_intro": "Standards compliance intro...",
-        "standards": ["PCI DSS Level 1...", "ISO 27001...", "ISO 27701..."],
+        "intro": "（待查證）",
+        "standards_intro": "",
+        "standards": [],
         "subsections": {
-          "4.1 基礎架構": ["Infrastructure point 1", "Infrastructure point 2"],
-          "4.2 加密與金鑰管理": ["Encryption point 1", "Encryption point 2"],
-          "4.3 API 安全": ["API security point 1"],
-          "4.4 監控與威脅偵測": ["Monitoring point 1"],
+          "4.1 基礎架構": [
+            "（待查證）"
+          ],
           "4.5 入侵偵測與防禦": {
-            "intro": "IDS/IPS description...",
-            "items": ["IDS item 1", "IDS item 2"]
+            "intro": "（待查證）",
+            "items": [
+              "（待查證）"
+            ]
           },
           "4.6 存取控制": {
-            "system_title": "System-level Access Control (IAM)",
-            "system_items": ["IAM point 1", "IAM point 2"],
-            "app_title": "Application-level Access Control (RBAC)",
-            "app_items": ["RBAC point 1", "RBAC point 2"]
+            "system_title": "系統層存取控制（IAM）",
+            "system_items": [
+              "（待查證）"
+            ],
+            "app_title": "應用層存取控制（RBAC）",
+            "app_items": [
+              "（待查證）"
+            ]
           }
         }
       },
       "audit_procedures": [
-        "Internal procedure reference 1",
-        "Internal procedure reference 2"
+        "（待查證：這次真的照做的內部程序）"
       ],
       "audit_results": [
-        ["Audit Item Name", "Audit Scope", "Result"],
-        ["Another Audit Item", "Another Scope", "No anomalies"]
+        [
+          "WAF 日誌分析",
+          "（待查證：查了什麼、哪段期間）",
+          "（待查證：查到的結果）"
+        ]
       ],
-      "audit_conclusion": "Overall audit conclusion...",
+      "audit_conclusion": "（待查證）",
       "conclusions": [
-        "Conclusion point 1...",
-        "Conclusion point 2..."
+        "（待查證）"
       ],
       "follow_up": [
-        "Follow-up action 1...",
-        "Follow-up action 2..."
+        "（待查證）"
       ]
     }
   }
 }
 ```
 
-4. **Review and adjust** the generated document as needed.
+4. **Finish.** The report is ready for the person who signs it when the command no longer prints `NOT READY TO SEND` and every statement in sections 四 to 六 can be traced to its source and date.
 
 ## Customization
 
 ### Security Architecture
+
+`"security_architecture": "template"` fills section 四 with a ready-made text, and `"audit_procedures": "template"` cites a ready-made list of procedures. Prove each line for your own company before you send it, and rewrite the lines that do not hold.
 
 The `security_architecture` section in the config supports these subsection formats:
 
@@ -211,14 +216,14 @@ The `security_architecture` section in the config supports these subsection form
 The audit results table accepts rows of `[item_name, scope, result]`:
 ```json
 "audit_results": [
-  ["GuardDuty Threat Detection", "System threat detection", "No anomalies"],
-  ["CloudTrail API Audit", "All API access logs", "No unauthorized access"]
+  ["CloudTrail API 呼叫稽核", "2026/03/05–03/09，全部 region 的管理事件", "12 筆 AccessDenied，都來自已停用的部署帳號"],
+  ["Security Hub 安全態勢檢查", "未執行", "事件期間還沒啟用這項服務"]
 ]
 ```
 
 ## Common Audit Items for AWS-based Systems
 
-These are typical items to include in the audit results table:
+Run each check for the period of the incident and write down what was searched, the period, and what was found. A check that could not be run stays in the table as 「未執行」 with the reason. Typical checks:
 
 1. GuardDuty 威脅偵測紀錄 — System threat detection
 2. GuardDuty IAM 異常連線偵測 — IAM credential anomaly detection
@@ -232,7 +237,7 @@ These are typical items to include in the audit results table:
 
 ## Common Internal Procedure References
 
-Typical information security management procedures to reference:
+Reference the procedures that were followed. Typical ones:
 
 - Network Security Management (網路安全管理程序)
 - Access Control Management (存取控制管理程序)
@@ -245,7 +250,7 @@ Typical information security management procedures to reference:
 
 ## Compliance Standards
 
-Common standards to reference in reports:
+Reference a standard only while the company holds the valid certificate:
 - **PCI DSS** (Payment Card Industry Data Security Standard) — for payment processing
 - **ISO 27001** (ISMS) — Information Security Management System
 - **ISO 27701** (PIMS) — Privacy Information Management System
