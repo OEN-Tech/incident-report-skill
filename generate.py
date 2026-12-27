@@ -141,6 +141,8 @@ DEFAULT_SECURITY = {
 }
 
 
+INCIDENT_TYPES = ["竊取", "洩漏", "竄改", "毀損", "滅失", "其他"]
+
 # A report to the authority may only state what somebody has checked. Facts that the config does not
 # give are marked with UNVERIFIED and listed in red at the top, so a draft cannot pass as final.
 REQUIRED_FACTS = [
@@ -169,11 +171,25 @@ REQUIRED_FACTS = [
     ("appendix.sections.conclusions", "附錄六、結論"),
     ("appendix.sections.follow_up", "附錄七、後續措施"),
 ]
+TABLE_COLUMNS = {"appendix.sections.timeline": 2, "appendix.sections.audit_results": 3}
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def not_given(value):
+    """True when nobody has given the fact yet. 0 and False are facts."""
+    if isinstance(value, list):
+        return value == [] or any(not_given(item) for item in value)
+    return value is None or value == "" or "（待查" in str(value)
+
+
+def marked(values, columns=0):
+    """The values with a visible mark for each one that is empty or absent."""
+    values = list(values) + [None] * (columns - len(values))
+    return [UNVERIFIED if value is None or value == "" else value for value in values]
+
 
 def missing_facts(cfg):
     """Labels of the facts in REQUIRED_FACTS that the config does not give."""
@@ -182,8 +198,12 @@ def missing_facts(cfg):
         value = cfg
         for key in path.split("."):
             value = value.get(key) if isinstance(value, dict) else None
-        if value is None or value == "" or value == [] or "（待查" in str(value):
+        if path in TABLE_COLUMNS and isinstance(value, list):
+            value = [marked(row, TABLE_COLUMNS[path]) for row in value]
+        if not_given(value) or (path == "incident_type" and value not in INCIDENT_TYPES):
             missing.append(label)
+    if cfg.get("within_72_hours") is False and not_given(cfg.get("within_72_hours_reason")):
+        missing.append("超過七十二小時的理由")
     return missing
 
 
@@ -251,7 +271,7 @@ def build_form(doc, cfg):
     d = cfg.get("report_date", DEFAULTS["report_date"])
     parts = d.split("-")
     yr, mo, dy = (parts + ["", "", ""])[:3]
-    t = cfg.get("report_time", DEFAULTS["report_time"])
+    t = cfg.get("report_time") or ""
     hr, mn = (t.split(":") + ["", ""])[:2]
 
     inc_d = cfg.get("incident_date", "")
@@ -305,8 +325,7 @@ def build_form(doc, cfg):
     type_left = table.cell(8, 0).merge(table.cell(13, 0))
     add_kai_text(type_left, "事件發生種類", size=14)
 
-    types = ["竊取", "洩漏", "竄改", "毀損", "滅失", "其他"]
-    for i, t_name in enumerate(types):
+    for i, t_name in enumerate(INCIDENT_TYPES):
         row_idx = 8 + i
         cell = table.cell(row_idx, 1)
         check = "■" if inc_type == t_name else "□"
@@ -350,7 +369,7 @@ def build_form(doc, cfg):
     add_kai_text(table.cell(19, 0), "是否於發現個資外洩\n時起算七十二小時內\n通報", size=14)
     r19 = table.cell(19, 1).merge(table.cell(19, 2))
     w72 = cfg.get("within_72_hours")
-    reason = cfg.get("within_72_hours_reason", DEFAULTS["within_72_hours_reason"])
+    reason = cfg.get("within_72_hours_reason") or (UNVERIFIED if w72 is False else "")
     yes_check = "■" if w72 else "□"
     no_check = "■" if w72 is not None and not w72 else "□"
     add_kai_text(r19, f"{yes_check}是  {no_check}否，理由：{reason}", size=14)
@@ -405,7 +424,8 @@ def build_appendix(doc, cfg):
         bordered_cells(tl)
         add_kai_text(tl.cell(0, 0), "時間", size=11, bold=True)
         add_kai_text(tl.cell(0, 1), "事件", size=11, bold=True)
-        for i, (time_val, event_val) in enumerate(timeline):
+        for i, row in enumerate(timeline):
+            time_val, event_val = marked(row, 2)
             add_kai_text(tl.cell(i + 1, 0), time_val, size=11)
             add_kai_text(tl.cell(i + 1, 1), event_val, size=11)
 
@@ -449,7 +469,7 @@ def build_appendix(doc, cfg):
         procedures = DEFAULT_PROCEDURES
     if procedures:
         doc.add_paragraph(sections.get("audit_procedures_intro", "參考以下內部管理程序："))
-        for proc in procedures:
+        for proc in marked(procedures):
             doc.add_paragraph(proc)
     else:
         doc.add_paragraph(UNVERIFIED)
@@ -464,19 +484,19 @@ def build_appendix(doc, cfg):
             add_kai_text(at.cell(0, ci), h_text, size=11, bold=True)
         for i, row_data in enumerate(audit_items):
             add_kai_text(at.cell(i + 1, 0), str(i + 1), size=11, alignment=WD_ALIGN_PARAGRAPH.CENTER)
-            for j, val in enumerate(row_data):
+            for j, val in enumerate(marked(row_data, 3)):
                 add_kai_text(at.cell(i + 1, j + 1), val, size=11)
 
     doc.add_paragraph(fact(sections, "audit_conclusion"))
 
     # 六、結論
     doc.add_heading("六、結論", level=2)
-    for c in sections.get("conclusions") or [UNVERIFIED]:
+    for c in marked(sections.get("conclusions") or [None]):
         doc.add_paragraph(c)
 
     # 七、後續措施
     doc.add_heading("七、後續措施", level=2)
-    for f in sections.get("follow_up") or [UNVERIFIED]:
+    for f in marked(sections.get("follow_up") or [None]):
         doc.add_paragraph(f)
 
 
