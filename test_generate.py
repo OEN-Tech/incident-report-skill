@@ -88,6 +88,26 @@ class MissingFacts(unittest.TestCase):
         for kind in generate.INCIDENT_TYPES:
             self.assertNotIn("NOT READY", report({**EXAMPLE, "incident_type": kind})[1])
 
+    def test_an_unfinished_entry_in_a_list_counts_as_missing(self):
+        cases = [
+            ("audit_results", ["WAF", "2026/01/12", ""], "附錄五、排查結果"),
+            ("audit_results", ["WAF", "2026/01/12", None], "附錄五、排查結果"),
+            ("audit_results", ["WAF", "2026/01/12"], "附錄五、排查結果"),
+            ("timeline", ["2026/01/12 15:00", ""], "附錄三、事件時間軸"),
+            ("audit_procedures", "", "附錄五、內部管理程序"),
+            ("conclusions", "", "附錄六、結論"),
+            ("follow_up", None, "附錄七、後續措施"),
+        ]
+        for key, entry, label in cases:
+            cfg = copy.deepcopy(EXAMPLE)
+            cfg["appendix"]["sections"][key].append(entry)
+            with self.subTest(key=key, entry=entry):
+                lines, printed = report(cfg)
+                self.assertEqual(lines[0].split("：")[1], label)
+                self.assertIn("NOT READY TO SEND", printed)
+                self.assertTrue(any(generate.UNVERIFIED in line for line in lines[1:]))
+                self.assertFalse(any("None" in line for line in lines))
+
     def test_null_counts_as_missing_for_every_fact(self):
         for path, label in generate.REQUIRED_FACTS:
             cfg = copy.deepcopy(EXAMPLE)
